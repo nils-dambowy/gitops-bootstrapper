@@ -35,7 +35,7 @@ spec:
 	rootCmd := &cobra.Command{
 		Use: "Bootstrapper",
 		Run: func(cmd *cobra.Command, args []string) {
-			fmt.Fprintln(os.Stdout, "Bootstrapper starting...")
+			fmt.Fprintln(os.Stdout, "The Bootstrapper is starting. Please wait...")
 		},
 	}
 
