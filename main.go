@@ -1,53 +1,57 @@
 package main
 
 import (
+	_ "embed"
 	"fmt"
 	"os"
+	"text/template"
 
 	"github.com/spf13/cobra"
 )
 
-func main() {
-	yamlTemplate := `	apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: %s
-  labels:
-    app: nginx
-spec:
-  replicas: 3
-  selector:
-    matchLabels:
-      app: nginx
-  template:
-    metadata:
-      labels:
-        app: nginx
-    spec:
-      containers:
-      - name: %s
-        image: nginx:1.14.2
-        ports:
-        - containerPort: 80
+//go:embed templates/deployment.yaml
+var deploymentTmpl string
 
-	`
+type AppConfig struct {
+	Name     string
+	Image    string
+	Replicas int
+	Port     int
+}
+
+func main() {
+	var cfg AppConfig
 
 	rootCmd := &cobra.Command{
-		Use: "Bootstrapper",
+		Use:   "Bootstrapper",
+		Short: "GitOps Bootstrapper for K8s-Manifests",
 		Run: func(cmd *cobra.Command, args []string) {
 			fmt.Fprintln(os.Stdout, "The Bootstrapper is starting. Please wait...")
 		},
 	}
 
 	createCmd := &cobra.Command{
-		Use:  "create",
-		Args: cobra.ExactArgs(1),
-		Run: func(cmd *cobra.Command, args []string) {
+		Use:   "create [app-name]",
+		Short: "Generates a K8s-Deployment-Manifest",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfg.Name = args[0]
 			fmt.Printf("Generating K8s-Manifest for %s\n", args[0])
-			x := fmt.Sprintf(yamlTemplate, args[0], args[0])
-			fmt.Println(x)
+			tmpl, err := template.New("deployment").Parse(deploymentTmpl)
+			if err != nil {
+				return fmt.Errorf("Could not find template: %w", err)
+			}
+
+			return tmpl.Execute(os.Stdout, cfg)
 		},
 	}
+
+	createCmd.Flags().StringVarP(&cfg.Image, "image", "i", "nginx:1.27", "Container-Image")
+	createCmd.Flags().IntVarP(&cfg.Replicas, "replicas", "r", 3, "Number of replicas")
+	createCmd.Flags().IntVarP(&cfg.Port, "port", "p", 80, "Container-Port")
+
 	rootCmd.AddCommand(createCmd)
-	rootCmd.Execute()
+	if err := rootCmd.Execute(); err != nil {
+		os.Exit(1)
+	}
 }
