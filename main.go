@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"text/template"
 
@@ -14,6 +15,7 @@ import (
 
 //go:embed templates
 var templatesFS embed.FS
+var dnsLabel = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
 
 type AppConfig struct {
 	Name       string
@@ -23,6 +25,18 @@ type AppConfig struct {
 	Port       int
 	TargetPort int
 	OutputDir  string
+}
+
+func validateName(kind, name string, maxLen int) error {
+	if len(name) > maxLen {
+		return fmt.Errorf("invalid %s %q: longer than %d characters", kind, name, maxLen)
+	}
+
+	if !dnsLabel.MatchString(name) {
+		return fmt.Errorf("invalid %s %q: lowercase letters, digits and '-' allowed", kind, name)
+	}
+
+	return nil
 }
 
 func renderTemplateToFile(srcPath string, destPath string, cfg AppConfig) error {
@@ -66,6 +80,17 @@ func main() {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg.Name = args[0]
+
+			// Name max len  = 53
+			if err := validateName("app name", cfg.Name, 63); err != nil {
+				return err
+			}
+
+			// Namespace max len = 58
+			if err := validateName("namespace", cfg.Namespace, 58); err != nil {
+				return err
+			}
+
 			fmt.Printf("generating K8s-Manifest for %s\n", args[0])
 
 			return fs.WalkDir(templatesFS, "templates", func(path string, d fs.DirEntry, err error) error {
